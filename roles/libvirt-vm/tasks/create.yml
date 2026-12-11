@@ -1,0 +1,124 @@
+---
+- name: List virtual machines
+  community.libvirt.virt:
+    command: list_vms
+    uri: "{{ vm_libvirt_uri }}"
+  register: libvirt_vm_list
+
+
+- name: Create Debian cloud image VM
+  when: vm_name not in libvirt_vm_list.list_vms
+  block:
+    - name: Create VM disk and cloud image directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop:
+        - "{{ vm_disk_path | dirname }}"
+        - "{{ vm_debian_cloud_image_path | dirname }}"
+
+    - name: Download Debian 13 generic cloud image
+      ansible.builtin.get_url:
+        url: "{{ vm_debian_cloud_image_url }}"
+        dest: "{{ vm_debian_cloud_image_path }}"
+        mode: "0644"
+
+    - name: Create standalone VM disk from the Debian cloud image
+      ansible.builtin.command:
+        argv:
+          - qemu-img
+          - convert
+          - -p
+          - -O
+          - qcow2
+          - "{{ vm_debian_cloud_image_path }}"
+          - "{{ vm_disk_path }}"
+        creates: "{{ vm_disk_path }}"
+
+    - name: Set VM disk capacity
+      ansible.builtin.command:
+        argv:
+          - qemu-img
+          - resize
+          - "{{ vm_disk_path }}"
+          - "{{ vm_disk_size_gb }}G"
+      changed_when: true
+
+    - name: Hash the VM admin password for cloud-init
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - passwd
+          - -6
+          - -stdin
+        stdin: "{{ vm_admin_password }}"
+      register: vm_password_hash_result
+      changed_when: false
+      no_log: true
+
+    - name: Define and start headless Debian VM
+      community.libvirt.virt_install:
+        uri: "{{ vm_libvirt_uri }}"
+        name: "{{ vm_name }}"
+        memory: "{{ vm_memory_mb }}"
+        vcpus: "{{ vm_vcpus }}"
+        osinfo:
+          name: debian13
+        import: true
+        disks:
+          - path: "{{ vm_disk_path }}"
+            format: qcow2
+            bus: virtio
+        networks: >-
+          {{
+            [{
+              'bridge': vm_bridge,
+              'model': {'type': 'virtio'},
+              'mac': {'address': vm_mac_address}
+            }]
+            if vm_bridge | length > 0
+            else [{
+              'network': vm_libvirt_network,
+              'model': {'type': 'virtio'},
+              'mac': {'address': vm_mac_address}
+            }]
+          }}
+        graphics:
+          type: none
+        cloud_init:
+          disable: true
+          user_data: >-
+            {{
+              lookup(
+                'ansible.builtin.template',
+                'docker-swarm.yml.j2'
+                if vm_cloud_init_profile == 'docker-swarm'
+                else 'user-data.j2'
+              )
+            }}
+          network_config: >-
+            {{ lookup('ansible.builtin.template', 'network-config.j2') }}
+          meta_data: >-
+            {{ lookup('ansible.builtin.template', 'meta-data.j2') }}
+      vars:
+        vm_admin_password_hash: "{{ vm_password_hash_result.stdout }}"
+      no_log: true
+
+- name: Report existing libvirt VM
+  ansible.builtin.debug:
+    msg: >-
+      VM {{ vm_name }} already exists; creation was skipped without changing it.
+  when: vm_name in libvirt_vm_list.list_vms
+
+- name: Wait for SSH on the new VM
+  ansible.builtin.wait_for:
+    host: "{{ vm_static_ip }}"
+    port: 22
+    delay: 10
+    timeout: "{{ vm_wait_timeout }}"
+  when:
+    - vm_name not in libvirt_vm_list.list_vms
+    - vm_wait_for_ssh | bool

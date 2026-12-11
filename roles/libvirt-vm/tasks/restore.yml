@@ -1,0 +1,82 @@
+---
+- name: Get libvirt VM list
+  community.libvirt.virt:
+    command: list_vms
+    uri: "{{ vm_libvirt_uri }}"
+  register: libvirt_vm_list
+
+- name: Verify restore source and target
+  ansible.builtin.stat:
+    path: "{{ vm_backup_path }}"
+  register: vm_restore_stat
+
+- name: Check restore target disk
+  ansible.builtin.stat:
+    path: "{{ vm_disk_path }}"
+  register: restore_target_disk_stat
+
+- name: Require an existing backup and an unused VM and disk path
+  ansible.builtin.assert:
+    that:
+      - vm_restore_stat.stat.exists
+      - vm_restore_stat.stat.isreg
+      - vm_name not in libvirt_vm_list.list_vms
+      - not restore_target_disk_stat.stat.exists
+    fail_msg: >-
+      Restore requires an existing qcow2 backup, an unused VM name, and a free
+      disk path.
+
+- name: Create restore disk directory
+  ansible.builtin.file:
+    path: "{{ vm_disk_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Restore VM disk
+  ansible.builtin.copy:
+    src: "{{ vm_backup_path }}"
+    dest: "{{ vm_disk_path }}"
+    remote_src: true
+    mode: "0640"
+
+- name: Define and start restored VM
+  community.libvirt.virt_install:
+    uri: "{{ vm_libvirt_uri }}"
+    name: "{{ vm_name }}"
+    memory: "{{ vm_memory_mb }}"
+    vcpus: "{{ vm_vcpus }}"
+    osinfo:
+      name: debian13
+    import: true
+    disks:
+      - path: "{{ vm_disk_path }}"
+        format: qcow2
+        bus: virtio
+    networks: >-
+      {{
+        [{
+          'bridge': vm_bridge,
+          'model': {'type': 'virtio'},
+          'mac': {'address': vm_mac_address}
+        }]
+        if vm_bridge | length > 0
+        else [{
+          'network': vm_libvirt_network,
+          'model': {'type': 'virtio'},
+          'mac': {'address': vm_mac_address}
+        }]
+      }}
+    graphics:
+      type: none
+
+- name: Wait for SSH on restored VM
+  ansible.builtin.wait_for:
+    host: "{{ vm_static_ip }}"
+    port: 22
+    delay: 10
+    timeout: "{{ vm_wait_timeout }}"
+  when:
+    - vm_static_ip | length > 0
+    - vm_wait_for_ssh | bool

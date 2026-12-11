@@ -1,0 +1,10 @@
+---
+- name: Back up libvirt VM
+  hosts: "{{ vm_host }}"
+  vars:
+    vm_host: vm_target
+  become: true
+  gather_facts: true
+  roles:
+    - role: libvirt-vm
+      vm_action: backup

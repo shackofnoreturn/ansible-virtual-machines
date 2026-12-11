@@ -1,0 +1,145 @@
+---
+- name: Validate template configuration
+  ansible.builtin.assert:
+    that:
+      - proxmox_cli_host | length > 0
+      - proxmox_template_vmid | int > 0
+      - proxmox_template_name | length > 0
+      - proxmox_template_storage | length > 0
+      - proxmox_template_bridge | length > 0
+    fail_msg: >-
+      Provide the SSH target, template VMID/name, Proxmox storage, and bridge.
+
+- name: Check whether template VMID already exists
+  ansible.builtin.command:
+    argv:
+      - qm
+      - status
+      - "{{ proxmox_template_vmid }}"
+  delegate_to: "{{ proxmox_cli_host }}"
+  become: true
+  register: proxmox_template_status
+  changed_when: false
+  failed_when: false
+
+- name: Check existing template configuration
+  ansible.builtin.command:
+    argv:
+      - qm
+      - config
+      - "{{ proxmox_template_vmid }}"
+  delegate_to: "{{ proxmox_cli_host }}"
+  become: true
+  register: proxmox_template_existing_config
+  changed_when: false
+  when: proxmox_template_status.rc == 0
+
+- name: Refuse to reuse a non-template VMID
+  ansible.builtin.assert:
+    that:
+      - "'template: 1' in proxmox_template_existing_config.stdout"
+      - "'cloudinit' in proxmox_template_existing_config.stdout"
+    fail_msg: >-
+      The configured template VMID exists but is not a cloud-init template;
+      choose another VMID.
+  when: proxmox_template_status.rc == 0
+
+- name: Prepare Debian 13 cloud-init template
+  when: proxmox_template_status.rc != 0
+  block:
+    - name: Download Debian 13 generic cloud image on Proxmox node
+      ansible.builtin.get_url:
+        url: "{{ proxmox_template_image_url }}"
+        dest: "{{ proxmox_template_image_path }}"
+        mode: "0644"
+      delegate_to: "{{ proxmox_cli_host }}"
+      become: true
+
+    - name: Create base VM on Proxmox node
+      ansible.builtin.command:
+        argv:
+          - qm
+          - create
+          - "{{ proxmox_template_vmid | string }}"
+          - --name
+          - "{{ proxmox_template_name }}"
+          - --ostype
+          - l26
+          - --memory
+          - "2048"
+          - --cores
+          - "2"
+          - --net0
+          - "virtio,bridge={{ proxmox_template_bridge }}"
+          - --scsihw
+          - virtio-scsi-pci
+          - --serial0
+          - socket
+          - --vga
+          - serial0
+      delegate_to: "{{ proxmox_cli_host }}"
+      become: true
+      changed_when: true
+
+    - name: Import Debian cloud disk into Proxmox storage
+      ansible.builtin.command:
+        argv:
+          - qm
+          - importdisk
+          - "{{ proxmox_template_vmid | string }}"
+          - "{{ proxmox_template_image_path }}"
+          - "{{ proxmox_template_storage }}"
+      delegate_to: "{{ proxmox_cli_host }}"
+      become: true
+      changed_when: true
+
+    - name: Read imported disk volume ID
+      ansible.builtin.command:
+        argv:
+          - qm
+          - config
+          - "{{ proxmox_template_vmid }}"
+      delegate_to: "{{ proxmox_cli_host }}"
+      become: true
+      register: proxmox_template_config
+      changed_when: false
+
+    - name: Attach imported disk and cloud-init drive
+      ansible.builtin.command:
+        argv:
+          - qm
+          - set
+          - "{{ proxmox_template_vmid | string }}"
+          - --scsi0
+          - >-
+            {{ proxmox_template_config.stdout
+              | regex_search('unused0: (\\S+)', '\\1') | first }},discard=on
+          - --ide2
+          - "{{ proxmox_template_storage }}:cloudinit"
+          - --boot
+          - order=scsi0
+      delegate_to: "{{ proxmox_cli_host }}"
+      become: true
+      changed_when: true
+
+    - name: Resize Debian template disk
+      ansible.builtin.command:
+        argv:
+          - qm
+          - resize
+          - "{{ proxmox_template_vmid | string }}"
+          - scsi0
+          - "{{ proxmox_template_disk_size_gb }}G"
+      delegate_to: "{{ proxmox_cli_host }}"
+      become: true
+      changed_when: true
+
+    - name: Convert base VM to a Proxmox template
+      ansible.builtin.command:
+        argv:
+          - qm
+          - template
+          - "{{ proxmox_template_vmid | string }}"
+      delegate_to: "{{ proxmox_cli_host }}"
+      become: true
+      changed_when: true

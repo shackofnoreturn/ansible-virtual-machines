@@ -1,0 +1,14 @@
+---
+- name: CREATE DEBIAN VM WITH CLOUD-INIT
+  hosts: "{{ vm_host }}"
+  vars:
+    vm_host: vm_target
+  become: true
+  gather_facts: true
+  pre_tasks:
+    - name: Collect VM admin password securely
+      ansible.builtin.include_tasks:
+        file: task-prompts/vm-admin-password.yml
+  roles:
+    - role: libvirt-vm
+      vm_action: create

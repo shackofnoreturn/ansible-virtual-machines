@@ -14,20 +14,623 @@
         {
             "id": "name",
             "type": "promptString",
-            "description": "Container name"
+            "description": "Container name",
+            "default": "shack-app-"
         },
         {
             "id": "vmid",
             "type": "promptString",
-            "description": "VMID"
+            "description": "Container VMID"
         },
         {
             "id": "ip",
             "type": "promptString",
-            "description": "IP address"
+            "description": "Container IP address",
+            "default": "10.0.0."
+        },
+        {
+            "id": "vmName",
+            "type": "promptString",
+            "description": "Virtual machine name",
+            "default": "shack-app-"
+        },
+        {
+            "id": "libvirtHost",
+            "type": "promptString",
+            "description": "Remote libvirt host (SSH alias or hostname)",
+            "default": "10.0.0."
+        },
+        {
+            "id": "vmId",
+            "type": "promptString",
+            "description": "Virtual machine ID / Proxmox VMID"
+        },
+        {
+            "id": "vmIp",
+            "type": "promptString",
+            "description": "Static IPv4 on your LAN (for example 10.0.0.80)",
+            "default": "10.0.0."
+        },
+        {
+            "id": "cloudInitProfile",
+            "type": "pickString",
+            "description": "Guest cloud-init configuration profile",
+            "options": [
+                "docker-swarm",
+                "standard"
+            ],
+            "default": "docker-swarm"
+        },
+        {
+            "id": "prefix",
+            "type": "promptString",
+            "description": "IPv4 network prefix length",
+            "default": "24"
+        },
+        {
+            "id": "gateway",
+            "type": "promptString",
+            "description": "IPv4 gateway on the selected VM network",
+            "default": "10.0.0.1"
+        },
+        {
+            "id": "dnsServers",
+            "type": "promptString",
+            "description": "DNS server IPs, comma-separated",
+            "default": "10.0.0.5"
+        },
+        {
+            "id": "sshKey",
+            "type": "promptString",
+            "description": "SSH public key for shackadmin (required on Proxmox)"
+        },
+        {
+            "id": "vcpu",
+            "type": "promptString",
+            "description": "VM vCPU count",
+            "default": "2"
+        },
+        {
+            "id": "memory",
+            "type": "promptString",
+            "description": "VM memory in MiB",
+            "default": "2048"
+        },
+        {
+            "id": "diskSize",
+            "type": "promptString",
+            "description": "New VM disk capacity in GiB",
+            "default": "20"
+        },
+        {
+            "id": "resizeDisk",
+            "type": "promptString",
+            "description": "New disk capacity in GiB (0 leaves disk unchanged)",
+            "default": "0"
+        },
+        {
+            "id": "libvirtBridge",
+            "type": "promptString",
+            "description": "Existing host bridge for the LAN; default br0 (blank uses NAT)",
+            "default": "br0"
+        },
+        {
+            "id": "libvirtNetwork",
+            "type": "promptString",
+            "description": "Libvirt NAT network (default uses 192.168.122.0/24)",
+            "default": "default"
+        },
+        {
+            "id": "backupPath",
+            "type": "promptString",
+            "description": "Absolute path for the qcow2 backup or restore source"
+        },
+        {
+            "id": "restoreArchive",
+            "type": "promptString",
+            "description": "Proxmox backup volume ID to restore"
+        },
+        {
+            "id": "confirmName",
+            "type": "promptString",
+            "description": "Type the exact VM name again to confirm removal"
+        },
+        {
+            "id": "removeDisks",
+            "type": "pickString",
+            "description": "Also permanently delete the libvirt VM disk?",
+            "options": [
+                "false",
+                "true"
+            ]
+        },
+        {
+            "id": "pveHost",
+            "type": "promptString",
+            "description": "Proxmox API hostname or IP"
+        },
+        {
+            "id": "pveNode",
+            "type": "promptString",
+            "description": "Proxmox node name"
+        },
+        {
+            "id": "apiPort",
+            "type": "promptString",
+            "description": "Proxmox API port",
+            "default": "8006"
+        },
+        {
+            "id": "apiUser",
+            "type": "promptString",
+            "description": "Proxmox API user",
+            "default": "root@pam"
+        },
+        {
+            "id": "authMethod",
+            "type": "pickString",
+            "description": "Proxmox API authentication method",
+            "options": [
+                "password",
+                "token"
+            ]
+        },
+        {
+            "id": "templateVmid",
+            "type": "promptString",
+            "description": "Debian cloud-init template VMID",
+            "default": "9000"
+        },
+        {
+            "id": "templateName",
+            "type": "promptString",
+            "description": "Debian cloud-init template name",
+            "default": "debian-13-cloudinit"
+        },
+        {
+            "id": "vmStorage",
+            "type": "promptString",
+            "description": "Proxmox storage for VM disks",
+            "default": "local-lvm"
+        },
+        {
+            "id": "pveBridge",
+            "type": "promptString",
+            "description": "Proxmox VM bridge",
+            "default": "vmbr0"
+        },
+        {
+            "id": "backupStorage",
+            "type": "promptString",
+            "description": "Proxmox backup storage ID"
+        },
+        {
+            "id": "backupMode",
+            "type": "pickString",
+            "description": "Proxmox backup mode",
+            "options": [
+                "snapshot",
+                "suspend",
+                "stop"
+            ]
+        },
+        {
+            "id": "cliHost",
+            "type": "promptString",
+            "description": "SSH host or inventory alias for Proxmox CLI"
+        },
+        {
+            "id": "templateStorage",
+            "type": "promptString",
+            "description": "Proxmox storage for the template disk",
+            "default": "local-lvm"
+        },
+        {
+            "id": "templateBridge",
+            "type": "promptString",
+            "description": "Proxmox bridge for the template network device",
+            "default": "vmbr0"
+        },
+        {
+            "id": "templateDiskSize",
+            "type": "promptString",
+            "description": "Template virtual disk size in GiB",
+            "default": "20"
         }
     ],
     "tasks": [
+        {
+            "label": "Create libvirt Debian VM",
+            "type": "shell",
+            "command": "python3",
+            "args": [
+                "${workspaceFolder}/run-vm-playbook.py",
+                "playbook-libvirt-vm-create.yml",
+                "--target-host",
+                "${input:libvirtHost}",
+                "--var",
+                "vm_name=${input:vmName}",
+                "--var",
+                "vm_cloud_init_profile=${input:cloudInitProfile}",
+                "--var",
+                "vm_static_ip=${input:vmIp}",
+                "--int-var",
+                "vm_network_prefix=${input:prefix}",
+                "--var",
+                "vm_gateway=${input:gateway}",
+                "--dns-list",
+                "vm_dns_servers=${input:dnsServers}",
+                "--int-var",
+                "vm_vcpus=${input:vcpu}",
+                "--int-var",
+                "vm_memory_mb=${input:memory}",
+                "--int-var",
+                "vm_disk_size_gb=${input:diskSize}",
+                "--var",
+                "vm_bridge=${input:libvirtBridge}",
+                "--var",
+                "vm_libvirt_network=${input:libvirtNetwork}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Modify libvirt Debian VM",
+            "type": "shell",
+            "command": "python3",
+            "args": [
+                "${workspaceFolder}/run-vm-playbook.py",
+                "playbook-libvirt-vm-modify.yml",
+                "--target-host",
+                "${input:libvirtHost}",
+                "--var",
+                "vm_name=${input:vmName}",
+                "--int-var",
+                "vm_vcpus=${input:vcpu}",
+                "--int-var",
+                "vm_memory_mb=${input:memory}",
+                "--int-var",
+                "vm_resize_disk_gb=${input:resizeDisk}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Remove libvirt Debian VM",
+            "type": "shell",
+            "command": "python3",
+            "args": [
+                "${workspaceFolder}/run-vm-playbook.py",
+                "playbook-libvirt-vm-remove.yml",
+                "--target-host",
+                "${input:libvirtHost}",
+                "--var",
+                "vm_name=${input:vmName}",
+                "--var",
+                "vm_confirm_name=${input:confirmName}",
+                "--bool-var",
+                "vm_remove_disks=${input:removeDisks}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Back up libvirt Debian VM",
+            "type": "shell",
+            "command": "python3",
+            "args": [
+                "${workspaceFolder}/run-vm-playbook.py",
+                "playbook-libvirt-vm-backup.yml",
+                "--target-host",
+                "${input:libvirtHost}",
+                "--var",
+                "vm_name=${input:vmName}",
+                "--var",
+                "vm_backup_path=${input:backupPath}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Restore libvirt Debian VM",
+            "type": "shell",
+            "command": "python3",
+            "args": [
+                "${workspaceFolder}/run-vm-playbook.py",
+                "playbook-libvirt-vm-restore.yml",
+                "--target-host",
+                "${input:libvirtHost}",
+                "--var",
+                "vm_name=${input:vmName}",
+                "--var",
+                "vm_backup_path=${input:backupPath}",
+                "--var",
+                "vm_static_ip=${input:vmIp}",
+                "--int-var",
+                "vm_vcpus=${input:vcpu}",
+                "--int-var",
+                "vm_memory_mb=${input:memory}",
+                "--var",
+                "vm_bridge=${input:libvirtBridge}",
+                "--var",
+                "vm_libvirt_network=${input:libvirtNetwork}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Create Proxmox Debian VM",
+            "type": "shell",
+            "command": "python3",
+            "args": [
+                "${workspaceFolder}/run-vm-playbook.py",
+                "playbook-proxmox-vm-create.yml",
+                "--var",
+                "proxmox_auth_method=${input:authMethod}",
+                "--var",
+                "proxmox_api_host=${input:pveHost}",
+                "--int-var",
+                "proxmox_api_port=${input:apiPort}",
+                "--var",
+                "proxmox_api_user=${input:apiUser}",
+                "--var",
+                "proxmox_node=${input:pveNode}",
+                "--int-var",
+                "proxmox_vm_vmid=${input:vmId}",
+                "--int-var",
+                "proxmox_vm_template_vmid=${input:templateVmid}",
+                "--var",
+                "proxmox_vm_template_name=${input:templateName}",
+                "--var",
+                "proxmox_vm_storage=${input:vmStorage}",
+                "--var",
+                "proxmox_vm_bridge=${input:pveBridge}",
+                "--var",
+                "vm_name=${input:vmName}",
+                "--var",
+                "vm_static_ip=${input:vmIp}",
+                "--int-var",
+                "vm_network_prefix=${input:prefix}",
+                "--var",
+                "vm_gateway=${input:gateway}",
+                "--dns-list",
+                "vm_dns_servers=${input:dnsServers}",
+                "--ssh-key",
+                "vm_admin_ssh_keys=${input:sshKey}",
+                "--int-var",
+                "vm_vcpus=${input:vcpu}",
+                "--int-var",
+                "vm_memory_mb=${input:memory}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Modify Proxmox Debian VM",
+            "type": "shell",
+            "command": "python3",
+            "args": [
+                "${workspaceFolder}/run-vm-playbook.py",
+                "playbook-proxmox-vm-modify.yml",
+                "--var",
+                "proxmox_auth_method=${input:authMethod}",
+                "--var",
+                "proxmox_api_host=${input:pveHost}",
+                "--int-var",
+                "proxmox_api_port=${input:apiPort}",
+                "--var",
+                "proxmox_api_user=${input:apiUser}",
+                "--var",
+                "proxmox_node=${input:pveNode}",
+                "--int-var",
+                "proxmox_vm_vmid=${input:vmId}",
+                "--var",
+                "vm_name=${input:vmName}",
+                "--int-var",
+                "vm_vcpus=${input:vcpu}",
+                "--int-var",
+                "vm_memory_mb=${input:memory}",
+                "--var",
+                "vm_static_ip=${input:vmIp}",
+                "--int-var",
+                "vm_network_prefix=${input:prefix}",
+                "--var",
+                "vm_gateway=${input:gateway}",
+                "--dns-list",
+                "vm_dns_servers=${input:dnsServers}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Remove Proxmox Debian VM",
+            "type": "shell",
+            "command": "python3",
+            "args": [
+                "${workspaceFolder}/run-vm-playbook.py",
+                "playbook-proxmox-vm-remove.yml",
+                "--var",
+                "proxmox_auth_method=${input:authMethod}",
+                "--var",
+                "proxmox_api_host=${input:pveHost}",
+                "--int-var",
+                "proxmox_api_port=${input:apiPort}",
+                "--var",
+                "proxmox_api_user=${input:apiUser}",
+                "--var",
+                "proxmox_node=${input:pveNode}",
+                "--int-var",
+                "proxmox_vm_vmid=${input:vmId}",
+                "--var",
+                "vm_name=${input:vmName}",
+                "--var",
+                "vm_confirm_name=${input:confirmName}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Back up Proxmox Debian VM",
+            "type": "shell",
+            "command": "python3",
+            "args": [
+                "${workspaceFolder}/run-vm-playbook.py",
+                "playbook-proxmox-vm-backup.yml",
+                "--var",
+                "proxmox_auth_method=${input:authMethod}",
+                "--var",
+                "proxmox_api_host=${input:pveHost}",
+                "--int-var",
+                "proxmox_api_port=${input:apiPort}",
+                "--var",
+                "proxmox_api_user=${input:apiUser}",
+                "--var",
+                "proxmox_node=${input:pveNode}",
+                "--int-var",
+                "proxmox_vm_vmid=${input:vmId}",
+                "--var",
+                "vm_name=${input:vmName}",
+                "--var",
+                "proxmox_vm_backup_storage=${input:backupStorage}",
+                "--var",
+                "proxmox_vm_backup_mode=${input:backupMode}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Restore Proxmox Debian VM",
+            "type": "shell",
+            "command": "python3",
+            "args": [
+                "${workspaceFolder}/run-vm-playbook.py",
+                "playbook-proxmox-vm-restore.yml",
+                "--var",
+                "proxmox_auth_method=${input:authMethod}",
+                "--var",
+                "proxmox_api_host=${input:pveHost}",
+                "--int-var",
+                "proxmox_api_port=${input:apiPort}",
+                "--var",
+                "proxmox_api_user=${input:apiUser}",
+                "--var",
+                "proxmox_node=${input:pveNode}",
+                "--int-var",
+                "proxmox_vm_vmid=${input:vmId}",
+                "--var",
+                "vm_name=${input:vmName}",
+                "--var",
+                "proxmox_vm_restore_archive=${input:restoreArchive}",
+                "--var",
+                "proxmox_vm_storage=${input:vmStorage}",
+                "--var",
+                "vm_static_ip=${input:vmIp}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Prepare Proxmox Debian cloud-init template",
+            "type": "shell",
+            "command": "python3",
+            "args": [
+                "${workspaceFolder}/run-vm-playbook.py",
+                "playbook-proxmox-vm-template.yml",
+                "--target-host",
+                "${input:cliHost}",
+                "--var",
+                "proxmox_cli_host=${input:cliHost}",
+                "--int-var",
+                "proxmox_template_vmid=${input:templateVmid}",
+                "--var",
+                "proxmox_template_name=${input:templateName}",
+                "--var",
+                "proxmox_template_storage=${input:templateStorage}",
+                "--var",
+                "proxmox_template_bridge=${input:templateBridge}",
+                "--int-var",
+                "proxmox_template_disk_size_gb=${input:templateDiskSize}"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": true
+            },
+            "problemMatcher": []
+        },
         {
             "label": "Create Proxmox LXC",
             "type": "shell",

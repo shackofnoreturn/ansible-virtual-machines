@@ -1,0 +1,82 @@
+---
+- name: Clone Debian cloud-init template
+  community.proxmox.proxmox_kvm:
+    api_host: "{{ proxmox_api_host }}"
+    api_port: "{{ proxmox_api_port }}"
+    api_user: "{{ proxmox_api_user }}"
+    api_password: "{{ proxmox_api_password }}"
+    api_token_id: "{{ proxmox_api_token_id }}"
+    api_token_secret: "{{ proxmox_api_token_secret }}"
+    validate_certs: "{{ proxmox_validate_certs }}"
+    node: "{{ proxmox_node }}"
+    vmid: "{{ proxmox_vm_template_vmid }}"
+    newid: "{{ proxmox_vm_vmid }}"
+    clone: "{{ proxmox_vm_template_name }}"
+    full: true
+    storage: "{{ proxmox_vm_storage }}"
+    name: "{{ vm_name }}"
+    state: present
+  no_log: true
+  when: proxmox_target_vm.proxmox_vms | length == 0
+
+- name: Apply cloud-init and VM resource settings to the clone
+  community.proxmox.proxmox_kvm:
+    api_host: "{{ proxmox_api_host }}"
+    api_port: "{{ proxmox_api_port }}"
+    api_user: "{{ proxmox_api_user }}"
+    api_password: "{{ proxmox_api_password }}"
+    api_token_id: "{{ proxmox_api_token_id }}"
+    api_token_secret: "{{ proxmox_api_token_secret }}"
+    validate_certs: "{{ proxmox_validate_certs }}"
+    node: "{{ proxmox_node }}"
+    vmid: "{{ proxmox_vm_vmid }}"
+    name: "{{ vm_name }}"
+    cores: "{{ vm_vcpus }}"
+    memory: "{{ vm_memory_mb }}"
+    ostype: l26
+    ciuser: "{{ vm_admin_user }}"
+    cipassword: "{{ vm_admin_password }}"
+    sshkeys: >-
+      {{ vm_admin_ssh_keys | join('\n')
+        if vm_admin_ssh_keys | length > 0 else omit }}
+    ipconfig:
+      ipconfig0: >-
+        ip={{ vm_static_ip }}/{{ vm_network_prefix }},gw={{ vm_gateway }}
+    nameservers: "{{ vm_dns_servers if vm_dns_servers | length > 0 else omit }}"
+    net:
+      net0: "virtio,bridge={{ proxmox_vm_bridge }}"
+    update_unsafe: true
+    onboot: true
+    state: present
+  no_log: true
+  when: proxmox_target_vm.proxmox_vms | length == 0
+
+- name: Start new Proxmox VM
+  community.proxmox.proxmox_kvm:
+    api_host: "{{ proxmox_api_host }}"
+    api_port: "{{ proxmox_api_port }}"
+    api_user: "{{ proxmox_api_user }}"
+    api_password: "{{ proxmox_api_password | default(omit, true) }}"
+    api_token_id: "{{ proxmox_api_token_id | default(omit, true) }}"
+    api_token_secret: "{{ proxmox_api_token_secret | default(omit, true) }}"
+    validate_certs: "{{ proxmox_validate_certs }}"
+    vmid: "{{ proxmox_vm_vmid }}"
+    state: started
+  no_log: true
+  when: proxmox_target_vm.proxmox_vms | length == 0
+
+- name: Wait for SSH on the new VM
+  ansible.builtin.wait_for:
+    host: "{{ vm_static_ip }}"
+    port: 22
+    delay: 10
+    timeout: "{{ vm_wait_timeout }}"
+  when: >-
+    proxmox_target_vm.proxmox_vms | length == 0 and vm_wait_for_ssh | bool
+
+- name: Report existing Proxmox VM
+  ansible.builtin.debug:
+    msg: >-
+      VM {{ vm_name }} already exists on {{ proxmox_node }}; creation was
+      skipped without changing it.
+  when: proxmox_target_vm.proxmox_vms | length > 0

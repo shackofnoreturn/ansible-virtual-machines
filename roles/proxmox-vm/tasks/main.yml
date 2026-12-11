@@ -1,0 +1,106 @@
+---
+- name: Validate Proxmox VM request
+  ansible.builtin.assert:
+    that:
+      - vm_action in ["create", "modify", "remove", "backup", "restore"]
+      - vm_name | length > 0
+      - proxmox_api_host | length > 0
+      - proxmox_node | length > 0
+      - proxmox_vm_vmid | int > 0
+      - >-
+        proxmox_api_password | length > 0 or
+        (proxmox_api_token_id | length > 0 and
+        proxmox_api_token_secret | length > 0)
+    fail_msg: >-
+      Provide a valid operation, VM name and ID, Proxmox API host and node,
+      plus an API password or both API-token fields.
+
+- name: Validate VM creation settings
+  ansible.builtin.assert:
+    that:
+      - vm_admin_password | length > 0
+      - vm_admin_ssh_keys | length > 0
+      - vm_static_ip | length > 0
+      - vm_gateway | length > 0
+      - vm_network_prefix | int >= 1
+      - vm_network_prefix | int <= 32
+      - vm_vcpus | int >= 1
+      - vm_memory_mb | int >= 512
+      - proxmox_vm_template_vmid | int > 0
+    fail_msg: >-
+      Creation requires the admin password, at least one SSH public key,
+      static IPv4 configuration, and valid resources.
+  when: vm_action == "create"
+
+- name: Validate VM removal confirmation
+  ansible.builtin.assert:
+    that:
+      - vm_confirm_name == vm_name
+    fail_msg: "Set vm_confirm_name to the exact vm_name to confirm removal."
+  when: vm_action == "remove"
+
+- name: Validate backup storage
+  ansible.builtin.assert:
+    that:
+      - proxmox_vm_backup_storage | length > 0
+    fail_msg: >-
+      Set proxmox_vm_backup_storage to a configured Proxmox backup storage ID.
+  when: vm_action == "backup"
+
+- name: Validate restore archive
+  ansible.builtin.assert:
+    that:
+      - proxmox_vm_restore_archive | length > 0
+    fail_msg: >-
+      Set proxmox_vm_restore_archive to the Proxmox storage volume ID of a VM
+      backup.
+  when: vm_action == "restore"
+
+- name: Inspect Proxmox VMID
+  community.proxmox.proxmox_vm_info:
+    api_host: "{{ proxmox_api_host }}"
+    api_port: "{{ proxmox_api_port }}"
+    api_user: "{{ proxmox_api_user }}"
+    api_password: "{{ proxmox_api_password }}"
+    api_token_id: "{{ proxmox_api_token_id }}"
+    api_token_secret: "{{ proxmox_api_token_secret }}"
+    validate_certs: "{{ proxmox_validate_certs }}"
+    type: qemu
+    vmid: "{{ proxmox_vm_vmid }}"
+  register: proxmox_target_vm
+  no_log: true
+
+- name: Validate existing VM before create
+  ansible.builtin.assert:
+    that:
+      - >-
+        proxmox_target_vm.proxmox_vms | length == 0 or
+        (
+          proxmox_target_vm.proxmox_vms[0].name == vm_name and
+          proxmox_target_vm.proxmox_vms[0].node == proxmox_node
+        )
+    fail_msg: >-
+      The requested VMID already belongs to a different VM or Proxmox node.
+  when: vm_action == "create"
+
+- name: Require the named VM for modification, removal, and backup
+  ansible.builtin.assert:
+    that:
+      - >-
+        proxmox_target_vm.proxmox_vms | length == 1 and
+        proxmox_target_vm.proxmox_vms[0].name == vm_name and
+        proxmox_target_vm.proxmox_vms[0].node == proxmox_node
+    fail_msg: >-
+      The VMID must identify the named VM on the requested Proxmox node.
+  when: vm_action in ["modify", "remove", "backup"]
+
+- name: Require an unused VMID for restore
+  ansible.builtin.assert:
+    that:
+      - proxmox_target_vm.proxmox_vms | length == 0
+    fail_msg: "Restore requires an unused Proxmox VMID."
+  when: vm_action == "restore"
+
+- name: Run requested Proxmox VM operation
+  ansible.builtin.include_tasks:
+    file: "{{ vm_action }}.yml"

@@ -1,0 +1,23 @@
+#cloud-config
+hostname: {{ vm_hostname | to_json }}
+manage_etc_hosts: true
+users:
+  - name: {{ vm_admin_user | to_json }}
+    gecos: VM administrator
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: ["ALL=(ALL) NOPASSWD:ALL"]
+    lock_passwd: false
+    passwd: {{ vm_admin_password_hash | to_json }}
+    ssh_authorized_keys: {{ vm_admin_ssh_keys | to_json }}
+ssh_pwauth: true
+disable_root: true
+package_update: true
+packages:
+  - openssh-server
+  - qemu-guest-agent
+growpart:
+  mode: auto
+  devices: ["/"]
+resize_rootfs: true
+timezone: Etc/UTC

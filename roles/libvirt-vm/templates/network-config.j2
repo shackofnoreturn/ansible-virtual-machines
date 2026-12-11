@@ -1,0 +1,10 @@
+version: 1
+config:
+  - type: physical
+    name: eth0
+    mac_address: {{ vm_mac_address | lower | to_json }}
+    subnets:
+      - type: static
+        address: {{ (vm_static_ip ~ "/" ~ vm_network_prefix) | to_json }}
+        gateway: {{ vm_gateway | to_json }}
+        dns_nameservers: {{ vm_dns_servers | to_json }}

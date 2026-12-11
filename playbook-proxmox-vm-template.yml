@@ -1,0 +1,7 @@
+---
+- name: Prepare Debian cloud-init VM template on Proxmox
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  roles:
+    - proxmox-vm-template

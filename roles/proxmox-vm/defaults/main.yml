@@ -1,0 +1,33 @@
+---
+vm_action: create
+vm_name: ""
+vm_admin_user: shackadmin
+vm_admin_password: ""
+vm_admin_ssh_keys: []
+vm_static_ip: ""
+vm_network_prefix: 24
+vm_gateway: 10.0.0.1
+vm_dns_servers:
+  - 10.0.0.5
+vm_vcpus: 2
+vm_memory_mb: 2048
+vm_wait_for_ssh: true
+vm_wait_timeout: 600
+vm_confirm_name: ""
+
+proxmox_api_host: ""
+proxmox_api_port: 8006
+proxmox_api_user: root@pam
+proxmox_api_password: ""
+proxmox_api_token_id: ""
+proxmox_api_token_secret: ""
+proxmox_validate_certs: true
+proxmox_node: ""
+proxmox_vm_vmid: 0
+proxmox_vm_template_vmid: 9000
+proxmox_vm_template_name: debian-13-cloudinit
+proxmox_vm_storage: local-lvm
+proxmox_vm_bridge: vmbr0
+proxmox_vm_backup_storage: ""
+proxmox_vm_backup_mode: snapshot
+proxmox_vm_restore_archive: ""

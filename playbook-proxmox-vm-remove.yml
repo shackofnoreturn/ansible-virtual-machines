@@ -1,0 +1,14 @@
+---
+- name: Remove Proxmox VM
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    proxmox_auth_method: password
+  pre_tasks:
+    - name: Collect Proxmox API credentials securely
+      ansible.builtin.include_tasks:
+        file: task-prompts/proxmox-api-auth.yml
+  roles:
+    - role: proxmox-vm
+      vm_action: remove

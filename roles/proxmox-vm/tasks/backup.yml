@@ -1,0 +1,18 @@
+---
+- name: Back up Proxmox VM
+  community.proxmox.proxmox_backup:
+    api_host: "{{ proxmox_api_host }}"
+    api_port: "{{ proxmox_api_port }}"
+    api_user: "{{ proxmox_api_user }}"
+    api_password: "{{ proxmox_api_password | default(omit, true) }}"
+    api_token_id: "{{ proxmox_api_token_id | default(omit, true) }}"
+    api_token_secret: "{{ proxmox_api_token_secret | default(omit, true) }}"
+    validate_certs: "{{ proxmox_validate_certs }}"
+    storage: "{{ proxmox_vm_backup_storage }}"
+    mode: include
+    vmids:
+      - "{{ proxmox_vm_vmid }}"
+    backup_mode: "{{ proxmox_vm_backup_mode }}"
+    compress: zstd
+    wait: true
+    wait_timeout: 3600

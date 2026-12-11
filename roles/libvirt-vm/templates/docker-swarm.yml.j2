@@ -1,0 +1,464 @@
+
+#cloud-config
+
+# ============================================================================
+# ShackHQ - Docker Swarm Node
+# Debian 13 (Trixie)
+#
+# Purpose:
+#   Provision a fully prepared Docker Swarm host.
+#
+# Result:
+#   - OS initialized
+#   - Administrator configured
+#   - SSH configured
+#   - Ansible prerequisites installed
+#   - Docker Engine installed and running
+#   - Docker Compose V2 and Buildx installed
+#   - Kernel networking prerequisites configured
+#   - Host firewall configured
+#   - NFS client installed
+#   - NFS mount directories created
+#   - QEMU guest agent enabled
+#   - Time synchronization enabled
+#
+# Not performed:
+#   - Docker Swarm initialization
+#   - Docker Swarm joining
+#   - NFS mounting
+#   - Application deployment
+# ============================================================================
+
+
+# ============================================================================
+# VARIABLES
+# ============================================================================
+#
+# Expected Ansible/Jinja variables:
+#
+# vm_hostname
+# vm_admin_password_hash
+# vm_admin_ssh_keys
+#
+# Optional:
+#
+# vm_admin_user                 Default: shackadmin
+# vm_timezone                   Default: Europe/Brussels
+# vm_ssh_allowed_cidrs          Default: 10.0.0.0/24
+# vm_ssh_allowed_ipv6_cidrs     Default: []
+# vm_swarm_node_cidrs           Default: 10.0.0.0/24
+# vm_swarm_node_ipv6_cidrs      Default: []
+# vm_nfs_mount_points           Default: /mnt/nfs/fil-p001, /mnt/nfs/fil-p002
+#
+# ============================================================================
+
+
+# ============================================================================
+# IDENTITY
+# ============================================================================
+
+hostname: {{ vm_hostname | to_json }}
+manage_etc_hosts: true
+timezone: {{ vm_timezone | default('Europe/Brussels') | to_json }}
+
+
+# ============================================================================
+# ADMINISTRATOR
+# ============================================================================
+
+users:
+  - name: {{ vm_admin_user | default('shackadmin') | to_json }}
+    gecos: VM administrator
+    groups:
+      - sudo
+    shell: /bin/bash
+    sudo:
+      - "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: false
+    passwd: {{ vm_admin_password_hash | to_json }}
+{% if vm_ssh_authorized_keys | default([]) | length > 0 %}
+    ssh_authorized_keys: {{ vm_ssh_authorized_keys | to_json }}
+{% endif %}
+
+disable_root: true
+
+# Allow SSH key and password authentication.
+ssh_pwauth: true
+
+
+# ============================================================================
+# OPERATING SYSTEM
+# ============================================================================
+
+package_update: true
+package_upgrade: false
+
+packages:
+
+  # SSH and virtualization
+  - openssh-server
+  - qemu-guest-agent
+
+  # Ansible prerequisites
+  - python3
+  - python3-apt
+  - sudo
+  - acl
+
+  # General administration
+  - curl
+  - wget
+  - ca-certificates
+  - gnupg
+  - rsync
+  - jq
+  - unzip
+  - less
+  - vim-tiny
+  - bash-completion
+
+  # Networking
+  - iproute2
+  - iputils-ping
+  - bind9-dnsutils
+  - ethtool
+  - tcpdump
+  - netcat-openbsd
+  - lsof
+
+  # Firewall
+  - iptables
+
+  # Time synchronization
+  - chrony
+
+  # Storage
+  - nfs-common
+
+  # System administration
+  - logrotate
+  - cron
+  - procps
+
+
+# ============================================================================
+# DISK
+# ============================================================================
+
+growpart:
+  mode: auto
+  devices:
+    - /
+
+resize_rootfs: true
+
+
+# ============================================================================
+# KERNEL MODULES
+# ============================================================================
+
+write_files:
+
+  # --------------------------------------------------------------------------
+  # Docker kernel modules
+  # --------------------------------------------------------------------------
+
+  - path: /etc/modules-load.d/docker.conf
+    owner: root:root
+    permissions: '0644'
+    content: |
+      overlay
+      br_netfilter
+
+
+  # --------------------------------------------------------------------------
+  # Docker networking sysctl
+  # --------------------------------------------------------------------------
+
+  - path: /etc/sysctl.d/99-docker-swarm.conf
+    owner: root:root
+    permissions: '0644'
+    content: |
+      net.ipv4.ip_forward = 1
+      net.bridge.bridge-nf-call-iptables = 1
+      net.bridge.bridge-nf-call-ip6tables = 1
+
+
+  # --------------------------------------------------------------------------
+  # Docker daemon
+  # --------------------------------------------------------------------------
+
+  - path: /etc/docker/daemon.json
+    owner: root:root
+    permissions: '0644'
+    content: |
+      {
+        "log-driver": "local",
+        "log-opts": {
+          "max-size": "20m",
+          "max-file": "3"
+        },
+        "iptables": true,
+        "ip6tables": true
+      }
+
+
+  # --------------------------------------------------------------------------
+  # Docker host firewall
+  # --------------------------------------------------------------------------
+
+  - path: /usr/local/sbin/configure-host-firewall.sh
+    owner: root:root
+    permissions: '0750'
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+
+      # ----------------------------------------------------------------------
+      # IPv4 firewall
+      # ----------------------------------------------------------------------
+
+      iptables -w -F INPUT
+      iptables -w -P INPUT DROP
+      iptables -w -P OUTPUT ACCEPT
+
+      # Loopback
+      iptables -w -A INPUT -i lo -j ACCEPT
+
+      # Established connections
+      iptables -w -A INPUT \
+        -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+      # ICMP
+      iptables -w -A INPUT -p icmp -j ACCEPT
+
+      # DHCP client responses
+      iptables -w -A INPUT \
+        -p udp --sport 67 --dport 68 -j ACCEPT
+
+      # SSH access
+      {% for cidr in vm_ssh_allowed_cidrs | default(['10.0.0.0/24']) %}
+      iptables -w -A INPUT \
+        -p tcp -s {{ cidr | quote }} --dport 22 -j ACCEPT
+      {% endfor %}
+
+      # Docker Swarm control plane
+      {% for cidr in vm_swarm_node_cidrs | default(['10.0.0.0/24']) %}
+      iptables -w -A INPUT \
+        -p tcp -s {{ cidr | quote }} --dport 2377 -j ACCEPT
+
+      # Docker Swarm node communication
+      iptables -w -A INPUT \
+        -p tcp -s {{ cidr | quote }} --dport 7946 -j ACCEPT
+
+      iptables -w -A INPUT \
+        -p udp -s {{ cidr | quote }} --dport 7946 -j ACCEPT
+
+      # Docker Swarm overlay network VXLAN
+      iptables -w -A INPUT \
+        -p udp -s {{ cidr | quote }} --dport 4789 -j ACCEPT
+      {% endfor %}
+
+
+      # ----------------------------------------------------------------------
+      # IPv6 firewall
+      # ----------------------------------------------------------------------
+
+      ip6tables -w -F INPUT
+      ip6tables -w -P INPUT DROP
+      ip6tables -w -P OUTPUT ACCEPT
+
+      # Loopback
+      ip6tables -w -A INPUT -i lo -j ACCEPT
+
+      # Established connections
+      ip6tables -w -A INPUT \
+        -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+      # ICMPv6: neighbor discovery, router advertisements,
+      # path MTU discovery and other essential IPv6 functions.
+      ip6tables -w -A INPUT -p ipv6-icmp -j ACCEPT
+
+      # DHCPv6 client responses
+      ip6tables -w -A INPUT \
+        -p udp --sport 547 --dport 546 -j ACCEPT
+
+      # SSH access
+      {% for cidr in vm_ssh_allowed_ipv6_cidrs | default([]) %}
+      ip6tables -w -A INPUT \
+        -p tcp -s {{ cidr | quote }} --dport 22 -j ACCEPT
+      {% endfor %}
+
+      # Docker Swarm communication
+      {% for cidr in vm_swarm_node_ipv6_cidrs | default([]) %}
+      ip6tables -w -A INPUT \
+        -p tcp -s {{ cidr | quote }} --dport 2377 -j ACCEPT
+
+      ip6tables -w -A INPUT \
+        -p tcp -s {{ cidr | quote }} --dport 7946 -j ACCEPT
+
+      ip6tables -w -A INPUT \
+        -p udp -s {{ cidr | quote }} --dport 7946 -j ACCEPT
+
+      ip6tables -w -A INPUT \
+        -p udp -s {{ cidr | quote }} --dport 4789 -j ACCEPT
+      {% endfor %}
+
+
+  # --------------------------------------------------------------------------
+  # Firewall systemd service
+  # --------------------------------------------------------------------------
+
+  - path: /etc/systemd/system/swarm-host-firewall.service
+    owner: root:root
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=ShackHQ Docker Swarm Host Firewall
+      Wants=network-pre.target
+      After=network-pre.target systemd-modules-load.service
+      Before=docker.service
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/sbin/configure-host-firewall.sh
+      RemainAfterExit=yes
+
+      [Install]
+      WantedBy=multi-user.target
+
+
+  # --------------------------------------------------------------------------
+  # Docker installation script
+  # --------------------------------------------------------------------------
+
+  - path: /usr/local/sbin/install-docker.sh
+    owner: root:root
+    permissions: '0750'
+    content: |
+      #!/bin/bash
+      set -Eeuo pipefail
+
+      export DEBIAN_FRONTEND=noninteractive
+
+      echo "============================================"
+      echo " Installing Docker Engine"
+      echo "============================================"
+
+      # Update package metadata.
+      apt-get update
+
+      # Remove conflicting distribution packages if installed.
+      conflicts=()
+
+      for package in \
+        docker.io \
+        docker-compose \
+        docker-doc \
+        docker-buildx \
+        podman-docker \
+        containerd \
+        runc
+      do
+        if dpkg-query -W \
+          -f='${db:Status-Abbrev}' \
+          "$package" 2>/dev/null | grep -q '^ii'
+        then
+          conflicts+=("$package")
+        fi
+      done
+
+      if [ -n "${conflicts[*]}" ]; then
+        apt-get remove -y "${conflicts[@]}"
+      fi
+
+      # Install repository prerequisites.
+      apt-get install -y \
+        ca-certificates \
+        curl \
+        gnupg
+
+      # Install Docker repository signing key.
+      install -m 0755 -d /etc/apt/keyrings
+
+      curl -fsSL \
+        https://download.docker.com/linux/debian/gpg \
+        -o /etc/apt/keyrings/docker.asc
+
+      chmod a+r /etc/apt/keyrings/docker.asc
+
+      # Configure the official Docker APT repository.
+      . /etc/os-release
+
+      architecture="$(dpkg --print-architecture)"
+
+      cat > /etc/apt/sources.list.d/docker.sources <<EOF
+      Types: deb
+      URIs: https://download.docker.com/linux/debian
+      Suites: ${VERSION_CODENAME}
+      Components: stable
+      Architectures: ${architecture}
+      Signed-By: /etc/apt/keyrings/docker.asc
+      EOF
+
+      # Install the latest stable Docker packages.
+      apt-get update
+
+      apt-get install -y \
+        docker-ce \
+        docker-ce-cli \
+        containerd.io \
+        docker-buildx-plugin \
+        docker-compose-plugin
+
+      # Add administrator to Docker group.
+      usermod -aG docker {{ vm_admin_user | default('shackadmin') | quote }}
+
+      # Enable Docker services.
+      systemctl enable containerd.service
+      systemctl enable docker.service
+
+      # Ensure Docker is running.
+      systemctl start containerd.service
+      systemctl start docker.service
+
+      echo "============================================"
+      echo " Docker installation completed"
+      echo "============================================"
+
+      docker version
+      docker compose version
+      docker buildx version
+
+
+# ============================================================================
+# INITIAL BOOT
+# ============================================================================
+
+runcmd:
+
+  # Apply kernel configuration.
+  - [modprobe, overlay]
+  - [modprobe, br_netfilter]
+  - [sysctl, --system]
+
+  # Start firewall BEFORE Docker installation.
+  - [systemctl, daemon-reload]
+  - [systemctl, enable, --now, swarm-host-firewall.service]
+
+  # Install Docker Engine and plugins.
+  - [bash, /usr/local/sbin/install-docker.sh]
+
+  # Enable virtualization and time services.
+  - [systemctl, enable, --now, qemu-guest-agent.service]
+  - [systemctl, enable, --now, chrony.service]
+
+  # Create standard NFS mount directories.
+{% for mount_point in vm_nfs_mount_points | default(['/mnt/nfs/fil-p001', '/mnt/nfs/fil-p002']) %}
+  - [mkdir, -p, {{ mount_point | to_json }}]
+{% endfor %}
+
+
+# ============================================================================
+# END
+# ============================================================================

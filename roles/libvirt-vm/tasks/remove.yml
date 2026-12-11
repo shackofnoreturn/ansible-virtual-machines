@@ -1,0 +1,42 @@
+---
+- name: Get libvirt VM list
+  community.libvirt.virt:
+    command: list_vms
+    uri: "{{ vm_libvirt_uri }}"
+  register: libvirt_vm_list
+
+- name: Stop VM before removal
+  community.libvirt.virt:
+    name: "{{ vm_name }}"
+    state: shutdown
+    uri: "{{ vm_libvirt_uri }}"
+  when: vm_name in libvirt_vm_list.list_vms
+
+- name: Wait until VM is shut off before removal
+  ansible.builtin.command:
+    argv:
+      - virsh
+      - -c
+      - "{{ vm_libvirt_uri }}"
+      - domstate
+      - "{{ vm_name }}"
+  register: libvirt_removed_state
+  changed_when: false
+  until: "'shut off' in libvirt_removed_state.stdout"
+  retries: 30
+  delay: 2
+  when: vm_name in libvirt_vm_list.list_vms
+
+- name: Undefine VM and remove libvirt metadata
+  community.libvirt.virt:
+    name: "{{ vm_name }}"
+    command: undefine
+    force: true
+    uri: "{{ vm_libvirt_uri }}"
+  when: vm_name in libvirt_vm_list.list_vms
+
+- name: Remove VM disk when explicitly requested
+  ansible.builtin.file:
+    path: "{{ vm_disk_path }}"
+    state: absent
+  when: vm_remove_disks | bool

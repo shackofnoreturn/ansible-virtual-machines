@@ -1,0 +1,16 @@
+---
+- name: Remove Proxmox VM and its disks
+  community.proxmox.proxmox_kvm:
+    api_host: "{{ proxmox_api_host }}"
+    api_port: "{{ proxmox_api_port }}"
+    api_user: "{{ proxmox_api_user }}"
+    api_password: "{{ proxmox_api_password | default(omit, true) }}"
+    api_token_id: "{{ proxmox_api_token_id | default(omit, true) }}"
+    api_token_secret: "{{ proxmox_api_token_secret | default(omit, true) }}"
+    validate_certs: "{{ proxmox_validate_certs }}"
+    node: "{{ proxmox_node }}"
+    vmid: "{{ proxmox_vm_vmid }}"
+    name: "{{ vm_name }}"
+    delete: true
+    state: absent
+  no_log: true

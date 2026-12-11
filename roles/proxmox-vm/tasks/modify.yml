@@ -1,0 +1,34 @@
+---
+- name: Modify Proxmox VM resources and cloud-init settings
+  community.proxmox.proxmox_kvm:
+    api_host: "{{ proxmox_api_host }}"
+    api_port: "{{ proxmox_api_port }}"
+    api_user: "{{ proxmox_api_user }}"
+    api_password: "{{ proxmox_api_password }}"
+    api_token_id: "{{ proxmox_api_token_id }}"
+    api_token_secret: "{{ proxmox_api_token_secret }}"
+    validate_certs: "{{ proxmox_validate_certs }}"
+    node: "{{ proxmox_node }}"
+    vmid: "{{ proxmox_vm_vmid }}"
+    name: "{{ vm_name }}"
+    cores: "{{ vm_vcpus }}"
+    memory: "{{ vm_memory_mb }}"
+    ciuser: "{{ vm_admin_user }}"
+    cipassword: >-
+      {{ vm_admin_password if vm_admin_password | length > 0 else omit }}
+    sshkeys: >-
+      {{ vm_admin_ssh_keys | join('\n')
+        if vm_admin_ssh_keys | length > 0 else omit }}
+    ipconfig: >-
+      {{
+        {
+          'ipconfig0': 'ip=' ~ vm_static_ip ~ '/' ~ vm_network_prefix|string
+            ~ ',gw=' ~ vm_gateway
+        }
+        if vm_static_ip | length > 0 and vm_gateway | length > 0
+        else omit
+      }}
+    nameservers: "{{ vm_dns_servers if vm_dns_servers | length > 0 else omit }}"
+    update: true
+    state: present
+  no_log: true

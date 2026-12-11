@@ -1,0 +1,82 @@
+---
+- name: Get libvirt VM list
+  community.libvirt.virt:
+    command: list_vms
+    uri: "{{ vm_libvirt_uri }}"
+  register: libvirt_vm_list
+
+- name: Check backup destination
+  ansible.builtin.stat:
+    path: "{{ vm_backup_path }}"
+  register: vm_backup_stat
+
+- name: Require an existing VM and unused backup destination
+  ansible.builtin.assert:
+    that:
+      - vm_name in libvirt_vm_list.list_vms
+      - not vm_backup_stat.stat.exists
+    fail_msg: "VM must exist and vm_backup_path must not already exist."
+
+- name: Create backup destination directory
+  ansible.builtin.file:
+    path: "{{ vm_backup_path | dirname }}"
+    state: directory
+    mode: "0700"
+
+- name: Get initial libvirt VM power state
+  ansible.builtin.command:
+    argv:
+      - virsh
+      - -c
+      - "{{ vm_libvirt_uri }}"
+      - domstate
+      - "{{ vm_name }}"
+  register: libvirt_initial_state
+  changed_when: false
+
+- name: Create consistent VM backup while shut down
+  block:
+    - name: Stop VM for a consistent disk backup
+      community.libvirt.virt:
+        name: "{{ vm_name }}"
+        state: shutdown
+        uri: "{{ vm_libvirt_uri }}"
+
+    - name: Wait until VM is shut off
+      ansible.builtin.command:
+        argv:
+          - virsh
+          - -c
+          - "{{ vm_libvirt_uri }}"
+          - domstate
+          - "{{ vm_name }}"
+      register: libvirt_stopped_state
+      changed_when: false
+      until: "'shut off' in libvirt_stopped_state.stdout"
+      retries: 30
+      delay: 2
+
+    - name: Create standalone qcow2 backup
+      ansible.builtin.command:
+        argv:
+          - qemu-img
+          - convert
+          - -p
+          - -O
+          - qcow2
+          - "{{ vm_disk_path }}"
+          - "{{ vm_backup_path }}"
+      changed_when: true
+
+    - name: Protect backup image from other local users
+      ansible.builtin.file:
+        path: "{{ vm_backup_path }}"
+        state: file
+        mode: "0600"
+  always:
+    - name: Restore VM running state
+      community.libvirt.virt:
+        name: "{{ vm_name }}"
+        state: running
+        uri: "{{ vm_libvirt_uri }}"
+      when: "'running' in libvirt_initial_state.stdout"

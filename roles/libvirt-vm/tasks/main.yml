@@ -1,0 +1,129 @@
+---
+- name: Validate libvirt VM request
+  ansible.builtin.assert:
+    that:
+      - vm_action in ["create", "modify", "remove", "backup", "restore"]
+      - vm_name | length > 0
+    fail_msg: >-
+      Set vm_action to create, modify, remove, backup, or restore, and provide
+      vm_name.
+
+- name: Validate supported libvirt host operating system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family in ["RedHat", "Debian"]
+    fail_msg: >-
+      The libvirt VM role supports Fedora/RHEL-family and Debian-family hosts.
+
+- name: Install libvirt host dependencies on Fedora/RHEL
+  ansible.builtin.package:
+    name:
+      - virt-install
+      - python3-libvirt
+      - python3-lxml
+      - qemu-img
+      - libvirt-daemon-kvm
+      - libvirt-client
+      - genisoimage
+    state: present
+  when: ansible_facts.os_family == "RedHat"
+
+- name: Install libvirt host dependencies on Debian
+  ansible.builtin.package:
+    name:
+      - virtinst
+      - python3-libvirt
+      - python3-lxml
+      - qemu-utils
+      - libvirt-daemon-system
+      - libvirt-clients
+      - genisoimage
+    state: present
+  when: ansible_facts.os_family == "Debian"
+
+- name: Ensure libvirt daemon is enabled and running
+  ansible.builtin.service:
+    name: libvirtd
+    state: started
+    enabled: true
+
+- name: Validate creation settings
+  ansible.builtin.assert:
+    that:
+      - vm_admin_password | length > 0
+      - vm_static_ip | length > 0
+      - vm_gateway | length > 0
+      - vm_network_prefix | int >= 1
+      - vm_network_prefix | int <= 32
+      - vm_memory_mb | int >= 512
+      - vm_vcpus | int >= 1
+      - vm_disk_size_gb | int >= 8
+    fail_msg: >-
+      Creation requires a password, static IPv4 address, gateway, and valid
+      resource sizes.
+  when: vm_action == "create"
+
+- name: Validate cloud-init profile
+  ansible.builtin.assert:
+    that:
+      - vm_cloud_init_profile in ["docker-swarm", "standard"]
+    fail_msg: >-
+      Set vm_cloud_init_profile to either 'docker-swarm' or 'standard'.
+  when: vm_action == "create"
+
+- name: Validate destructive and file-operation settings
+  ansible.builtin.assert:
+    that:
+      - vm_confirm_name == vm_name
+    fail_msg: "Set vm_confirm_name to the exact vm_name to confirm removal."
+  when: vm_action == "remove"
+
+- name: Require backup destination
+  ansible.builtin.assert:
+    that:
+      - vm_backup_path is match('^/')
+    fail_msg: "Set vm_backup_path to a new, absolute backup file path."
+  when: vm_action == "backup"
+
+- name: Require restore source
+  ansible.builtin.assert:
+    that:
+      - vm_backup_path is match('^/')
+    fail_msg: >-
+      Set vm_backup_path to an existing qcow2 backup file.
+  when: vm_action == "restore"
+
+- name: Validate requested disk expansion
+  ansible.builtin.assert:
+    that:
+      - vm_resize_disk_gb | int >= 8
+    fail_msg: >-
+      Set vm_resize_disk_gb to at least 8 GiB when expanding a VM disk.
+  when:
+    - vm_action == "modify"
+    - vm_resize_disk_gb | int > 0
+
+- name: Check requested libvirt bridge exists on the target host
+  ansible.builtin.stat:
+    path: "/sys/class/net/{{ vm_bridge }}/bridge"
+  register: vm_bridge_stat
+  when:
+    - vm_action in ["create", "restore"]
+    - vm_bridge | length > 0
+
+- name: Require an existing Linux bridge for LAN networking
+  ansible.builtin.assert:
+    that:
+      - vm_bridge_stat.stat.isdir | default(false)
+    fail_msg: >-
+      The configured vm_bridge '{{ vm_bridge }}' is not an existing Linux
+      bridge on this host. Configure a bridge connected to the LAN, change
+      vm_bridge to its name, or set vm_bridge to an empty string to use
+      vm_libvirt_network instead.
+  when:
+    - vm_action in ["create", "restore"]
+    - vm_bridge | length > 0
+
+- name: Run requested libvirt VM operation
+  ansible.builtin.include_tasks:
+    file: "{{ vm_action }}.yml"
