@@ -29,6 +29,9 @@ REMOTE_HOST_PLAYBOOKS = {
     for playbook in PLAYBOOKS
     if playbook.startswith("playbook-libvirt-vm-")
 } | {"playbook-proxmox-vm-template.yml"}
+BECOME_PASSWORD_PLAYBOOKS = {
+    playbook for playbook in PLAYBOOKS if playbook.startswith("playbook-libvirt-vm-")
+}
 
 
 def parse_pair(argument: str) -> tuple[str, str]:
@@ -89,7 +92,7 @@ def main() -> int:
         ]
         if args.target_host:
             command.extend(["--inventory", f"{args.target_host},"])
-        if args.playbook in REMOTE_HOST_PLAYBOOKS:
+        if args.playbook in BECOME_PASSWORD_PLAYBOOKS:
             command.append("--ask-become-pass")
         command.extend([
             "--extra-vars",

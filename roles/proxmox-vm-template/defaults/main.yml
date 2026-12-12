@@ -1,5 +1,7 @@
 ---
-proxmox_cli_host: ""
+proxmox_cli_host: 10.0.0.10
+proxmox_ssh_user: root
+proxmox_qm_command: /usr/sbin/qm
 proxmox_template_vmid: 9000
 proxmox_template_name: debian-13-cloudinit
 proxmox_template_storage: local-lvm

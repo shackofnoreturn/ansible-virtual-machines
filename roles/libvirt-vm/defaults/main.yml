@@ -13,9 +13,31 @@ vm_ssh_allowed_ipv6_cidrs: []
 vm_swarm_node_cidrs:
   - 10.0.0.0/24
 vm_swarm_node_ipv6_cidrs: []
-vm_nfs_mount_points:
-  - /mnt/nfs/fil-p001
-  - /mnt/nfs/fil-p002
+vm_nfs_mounts:
+  - server: 10.0.0.11
+    export: /mnt/datapool01/media
+    mountpoint: /mnt/nfs/fil-p001/media
+  - server: 10.0.0.11
+    export: /mnt/datapool01/downloads
+    mountpoint: /mnt/nfs/fil-p001/downloads
+  - server: 10.0.0.11
+    export: /mnt/datapool01/xxx
+    mountpoint: /mnt/nfs/fil-p001/xxx
+  - server: 10.0.0.11
+    export: /mnt/datapool01/backups
+    mountpoint: /mnt/nfs/fil-p001/backups
+  - server: 10.0.0.21
+    export: /mnt/datapool02/media
+    mountpoint: /mnt/nfs/fil-p002/media
+  - server: 10.0.0.21
+    export: /mnt/datapool02/downloads
+    mountpoint: /mnt/nfs/fil-p002/downloads
+  - server: 10.0.0.21
+    export: /mnt/datapool02/xxx
+    mountpoint: /mnt/nfs/fil-p002/xxx
+  - server: 10.0.0.21
+    export: /mnt/datapool02/backups
+    mountpoint: /mnt/nfs/fil-p002/backups
 vm_static_ip: ""
 vm_network_prefix: 24
 vm_gateway: 10.0.0.1
@@ -29,8 +51,10 @@ vm_mac_address: >-
     ~ ((vm_host ~ vm_name) | hash('sha256'))[0:2] ~ ':'
     ~ ((vm_host ~ vm_name) | hash('sha256'))[2:4] ~ ':'
     ~ ((vm_host ~ vm_name) | hash('sha256'))[4:6] }}
-vm_disk_directory: /var/lib/libvirt/images
+vm_disk_directory: /mnt/services/vm
 vm_disk_path: "{{ vm_disk_directory }}/{{ vm_name }}.qcow2"
+vm_docker_disk_path: "{{ vm_disk_directory }}/{{ vm_name }}-docker.qcow2"
+vm_docker_disk_size_gb: 100
 vm_disk_size_gb: 20
 vm_resize_disk_gb: 0
 vm_memory_mb: 2048
@@ -40,6 +64,7 @@ vm_debian_cloud_image_url: >-
 vm_debian_cloud_image_path: >-
   {{ vm_disk_directory }}/debian-13-genericcloud-amd64.qcow2
 vm_backup_path: ""
+vm_docker_backup_path: "{{ vm_backup_path }}.docker.qcow2"
 vm_remove_disks: false
 vm_confirm_name: ""
 vm_wait_for_ssh: true

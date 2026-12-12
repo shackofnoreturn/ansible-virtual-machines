@@ -35,8 +35,11 @@
     uri: "{{ vm_libvirt_uri }}"
   when: vm_name in libvirt_vm_list.list_vms
 
-- name: Remove VM disk when explicitly requested
+- name: Remove VM disks when explicitly requested
   ansible.builtin.file:
-    path: "{{ vm_disk_path }}"
+    path: "{{ item }}"
     state: absent
+  loop:
+    - "{{ vm_disk_path }}"
+    - "{{ vm_docker_disk_path }}"
   when: vm_remove_disks | bool

@@ -63,6 +63,76 @@
       resource sizes.
   when: vm_action == "create"
 
+- name: Validate absolute VM disk directory
+  ansible.builtin.assert:
+    that:
+      - vm_disk_directory is match('^/')
+    fail_msg: "vm_disk_directory must be an absolute path on the libvirt host."
+  when: vm_action in ["create", "modify", "remove", "backup", "restore"]
+
+- name: Validate Docker volume size
+  ansible.builtin.assert:
+    that:
+      - vm_docker_disk_size_gb | int >= 1
+      - vm_docker_disk_path is match('^/')
+    fail_msg: >-
+      Docker Swarm profile requires an absolute Docker disk path and a disk
+      size of at least 1 GiB.
+  when:
+    - vm_action == "create"
+    - vm_cloud_init_profile == "docker-swarm"
+
+- name: Validate NFS mount list
+  ansible.builtin.assert:
+    that:
+      - vm_nfs_mounts is sequence
+      - vm_nfs_mounts is not string
+    fail_msg: "vm_nfs_mounts must be a JSON/YAML list of NFS mount definitions."
+  when:
+    - vm_action == "create"
+    - vm_cloud_init_profile == "docker-swarm"
+
+- name: Validate each NFS mount definition
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - >-
+        item is mapping
+        and item.get('server', '') is string
+        and (item.get('server', '') | length > 0)
+      - >-
+        item is mapping
+        and item.get('export', '') is string
+        and (item.get('export', '') is match('^/'))
+      - >-
+        item is mapping
+        and item.get('mountpoint', '') is string
+        and (item.get('mountpoint', '') is match('^/'))
+      - item is mapping and item.get('mountpoint', '') != '/opt/docker'
+      - >-
+        item is mapping
+        and item.get('options', 'rw,hard,_netdev,nofail') is string
+        and (item.get('options', 'rw,hard,_netdev,nofail') | length > 0)
+    fail_msg: >-
+      Every NFS mount needs a server, an absolute export path, and an absolute
+      mountpoint other than /opt/docker.
+  loop: "{{ vm_nfs_mounts }}"
+  when:
+    - vm_action == "create"
+    - vm_cloud_init_profile == "docker-swarm"
+
+- name: Require unique NFS mountpoints
+  ansible.builtin.assert:
+    that:
+      - >-
+        (vm_nfs_mounts | map(attribute='mountpoint') | list | unique | list
+        | length)
+        == (vm_nfs_mounts | length)
+    fail_msg: "Each NFS mount must use a unique local mountpoint."
+  when:
+    - vm_action == "create"
+    - vm_cloud_init_profile == "docker-swarm"
+
 - name: Validate cloud-init profile
   ansible.builtin.assert:
     that:

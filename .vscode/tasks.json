@@ -62,6 +62,12 @@
             "default": "docker-swarm"
         },
         {
+            "id": "dockerVolumeSize",
+            "type": "promptString",
+            "description": "Docker services data volume size in GiB",
+            "default": "100"
+        },
+        {
             "id": "prefix",
             "type": "promptString",
             "description": "IPv4 network prefix length",
@@ -217,7 +223,8 @@
         {
             "id": "cliHost",
             "type": "promptString",
-            "description": "SSH host or inventory alias for Proxmox CLI"
+            "description": "SSH host or inventory alias for Proxmox CLI",
+            "default": "10.0.0.10"
         },
         {
             "id": "templateStorage",
@@ -252,6 +259,8 @@
                 "vm_name=${input:vmName}",
                 "--var",
                 "vm_cloud_init_profile=${input:cloudInitProfile}",
+                "--int-var",
+                "vm_docker_disk_size_gb=${input:dockerVolumeSize}",
                 "--var",
                 "vm_static_ip=${input:vmIp}",
                 "--int-var",

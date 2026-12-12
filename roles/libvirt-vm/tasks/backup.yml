@@ -10,12 +10,31 @@
     path: "{{ vm_backup_path }}"
   register: vm_backup_stat
 
+- name: Check Docker volume and companion backup destination
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ vm_docker_disk_path }}"
+    - "{{ vm_docker_backup_path }}"
+  register: vm_docker_backup_stats
+
 - name: Require an existing VM and unused backup destination
   ansible.builtin.assert:
     that:
       - vm_name in libvirt_vm_list.list_vms
       - not vm_backup_stat.stat.exists
-    fail_msg: "VM must exist and vm_backup_path must not already exist."
+      - not vm_docker_backup_stats.results[1].stat.exists
+    fail_msg: >-
+      VM must exist and neither the primary backup nor its companion Docker
+      volume backup may already exist.
+
+- name: Require a regular Docker volume disk when present
+  ansible.builtin.assert:
+    that:
+      - vm_docker_backup_stats.results[0].stat.isreg | default(false)
+    fail_msg: >-
+      The Docker volume disk {{ vm_docker_disk_path }} is not a regular file.
+  when: vm_docker_backup_stats.results[0].stat.exists
 
 - name: Create backup destination directory
   ansible.builtin.file:
@@ -68,11 +87,31 @@
           - "{{ vm_backup_path }}"
       changed_when: true
 
+    - name: Create Docker volume qcow2 backup
+      ansible.builtin.command:
+        argv:
+          - qemu-img
+          - convert
+          - -p
+          - -O
+          - qcow2
+          - "{{ vm_docker_disk_path }}"
+          - "{{ vm_docker_backup_path }}"
+      changed_when: true
+      when: vm_docker_backup_stats.results[0].stat.exists
+
     - name: Protect backup image from other local users
       ansible.builtin.file:
         path: "{{ vm_backup_path }}"
         state: file
         mode: "0600"
+
+    - name: Protect Docker volume backup from other local users
+      ansible.builtin.file:
+        path: "{{ vm_docker_backup_path }}"
+        state: file
+        mode: "0600"
+      when: vm_docker_backup_stats.results[0].stat.exists
   always:
     - name: Restore VM running state
       community.libvirt.virt:

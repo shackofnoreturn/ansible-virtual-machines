@@ -15,6 +15,14 @@
     path: "{{ vm_disk_path }}"
   register: restore_target_disk_stat
 
+- name: Check optional Docker volume backup and target disk
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ vm_docker_backup_path }}"
+    - "{{ vm_docker_disk_path }}"
+  register: vm_docker_restore_stats
+
 - name: Require an existing backup and an unused VM and disk path
   ansible.builtin.assert:
     that:
@@ -22,17 +30,25 @@
       - vm_restore_stat.stat.isreg
       - vm_name not in libvirt_vm_list.list_vms
       - not restore_target_disk_stat.stat.exists
+      - not vm_docker_restore_stats.results[1].stat.exists
+      - >-
+        not vm_docker_restore_stats.results[0].stat.exists
+        or vm_docker_restore_stats.results[0].stat.isreg | default(false)
     fail_msg: >-
       Restore requires an existing qcow2 backup, an unused VM name, and a free
-      disk path.
+      disk path, including the Docker volume path when a companion backup
+      exists.
 
-- name: Create restore disk directory
+- name: Create restore disk directories
   ansible.builtin.file:
-    path: "{{ vm_disk_path | dirname }}"
+    path: "{{ item }}"
     state: directory
     owner: root
     group: root
     mode: "0755"
+  loop:
+    - "{{ vm_disk_path | dirname }}"
+    - "{{ vm_docker_disk_path | dirname }}"
 
 - name: Restore VM disk
   ansible.builtin.copy:
@@ -40,6 +56,14 @@
     dest: "{{ vm_disk_path }}"
     remote_src: true
     mode: "0640"
+
+- name: Restore Docker volume disk when its companion backup exists
+  ansible.builtin.copy:
+    src: "{{ vm_docker_backup_path }}"
+    dest: "{{ vm_docker_disk_path }}"
+    remote_src: true
+    mode: "0640"
+  when: vm_docker_restore_stats.results[0].stat.exists
 
 - name: Define and start restored VM
   community.libvirt.virt_install:
@@ -50,10 +74,19 @@
     osinfo:
       name: debian13
     import: true
-    disks:
-      - path: "{{ vm_disk_path }}"
-        format: qcow2
-        bus: virtio
+    disks: >-
+      {{
+        [{
+          'path': vm_disk_path,
+          'format': 'qcow2',
+          'bus': 'virtio'
+        }] +
+        ([{
+          'path': vm_docker_disk_path,
+          'format': 'qcow2',
+          'bus': 'virtio'
+        }] if vm_docker_restore_stats.results[0].stat.exists else [])
+      }}
     networks: >-
       {{
         [{
